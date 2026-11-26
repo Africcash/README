@@ -19,6 +19,8 @@ import { Button } from "@/components/ui/button"
 import { Text } from "@/components/ui/text"
 import { getErrorMessage } from "@/lib/api/error"
 import { useConfirmCash, useExchange } from "@/lib/api/hooks/use-exchanges"
+import { updateMockExchange } from "@/lib/mock-exchange-flow"
+import { useMockExchange } from "@/lib/use-mock-exchange"
 
 function useIsDesktop() {
   return useSyncExternalStore(
@@ -35,22 +37,72 @@ function useIsDesktop() {
 export default function CashHandoverPage() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const id = Number(searchParams.get("id"))
+  const demoId = searchParams.get("demo") ?? ""
+  const isDemo = demoId.startsWith("demo-")
+  const rawId = searchParams.get("id")
+  const id = rawId ? Number(rawId) : Number.NaN
 
-  const exchange = useExchange(id, Number.isFinite(id))
+  const exchange = useExchange(id, !isDemo && Number.isFinite(id))
   const confirmCash = useConfirmCash(id)
 
   const [confirmOpen, setConfirmOpen] = useState(false)
   const isDesktop = useIsDesktop()
+  const demoState = useMockExchange(isDemo ? demoId : "")
+  const demo = demoState.exchange
+  const [actionError, setActionError] = useState("")
+  const demoError = actionError || demoState.error
 
   // NOTE: real-time "agent verified funds" isn't a distinct API field yet —
   // this local timer simulates that pacing until the backend exposes it.
   const [verified, setVerified] = useState(false)
 
   useEffect(() => {
+    if (isDemo) return
     const t = setTimeout(() => setVerified(true), 3000)
     return () => clearTimeout(t)
-  }, [])
+  }, [isDemo])
+
+  if (isDemo && demoState.isLoading) return <LoadingState label="Loading demo handover..." />
+  if (isDemo && demoError) return <ErrorBanner title="Couldn't load demo handover" text={demoError} />
+  if (isDemo && !demo) return <ErrorBanner title="Demo request not found" text="Return to your exchange history and open a valid request." />
+  if (demo && demo.status !== "funded") {
+    return <ErrorBanner title="Escrow isn't funded" text="This demo request must be funded before cash handover." />
+  }
+
+  if (demo) {
+    const demoFlow = demo
+    function confirmDemoCash() {
+      try {
+        updateMockExchange(demoFlow.id, { status: "released" })
+        router.push(`/app/exchanges/transaction?id=${demoFlow.id}`)
+      } catch (error) {
+        setActionError(getErrorMessage(error))
+      }
+    }
+
+    return (
+      <div className="mx-auto max-w-5xl">
+        <MobilePageHeader title="Cash handover" />
+        <Text size="sm" muted className="hidden md:block">Exchanges / <span className="text-foreground">Cash handover</span></Text>
+        <h1 className="mt-4 text-2xl font-semibold">Cash-out #{demoFlow.exchangeId}</h1>
+        <div className="mt-5 grid gap-6 md:grid-cols-2">
+          <section className="rounded-2xl bg-white p-5">
+            <DetailRow label="Agent" value={demoFlow.agentName} />
+            <DetailRow label="You locked" value={`${demoFlow.usdcAmount.toFixed(2)} USDC`} />
+            <DetailRow label="Simulated cash to collect" value={`₦${demoFlow.fiatAmount.toLocaleString("en-NG")}`} />
+            <DetailRow label="Escrow status" value="Funded · Demo" valueColor={AppColors.darkGreen} />
+          </section>
+          <div className="space-y-4">
+            <InfoBanner variant="warning" text="Only confirm after you have counted the simulated cash from the agent." />
+            {demoError && <ErrorBanner title="Couldn't confirm handover" text={demoError} />}
+            <Button size="lg" className="w-full rounded-full" onClick={confirmDemoCash}>Confirm cash received · Demo</Button>
+            <Link href={`/app/exchanges/transaction?id=${demoFlow.id}`} className="block text-center text-sm text-amber-700">Report an issue</Link>
+            <Text size="xs" muted>This sample confirmation does not release live funds.</Text>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   if (!Number.isFinite(id)) {
     return <ErrorBanner title="No exchange selected" text="Start a new exchange from an agent's profile." />

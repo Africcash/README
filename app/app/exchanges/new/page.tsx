@@ -8,7 +8,6 @@ import { ErrorBanner } from "@/components/layouts/app/error-banner"
 import { FeeRow } from "@/components/layouts/app/fee-row"
 import { LoadingState } from "@/components/layouts/app/loading-state"
 import { MobilePageHeader } from "@/components/layouts/app/mobile-page-header"
-import { QrHandshakeBanner } from "@/components/layouts/app/qr-handshake-banner"
 import { QueryErrorState } from "@/components/layouts/app/query-error-state"
 import { Appimages } from "@/components/reuseables/app_images"
 import { Button } from "@/components/ui/button"
@@ -16,6 +15,8 @@ import { Text } from "@/components/ui/text"
 import { useAgent } from "@/lib/api/hooks/use-agents"
 import { useCreateExchange } from "@/lib/api/hooks/use-exchanges"
 import { getErrorMessage } from "@/lib/api/error"
+import { useStellarBalances } from "@/lib/api/hooks/use-stellar-balances"
+import { mockAgentDirectory } from "@/lib/mock-agent-data"
 
 function resolveFiatCurrency(supportedCurrencies: unknown): string {
   if (Array.isArray(supportedCurrencies) && typeof supportedCurrencies[0] === "string") {
@@ -25,14 +26,21 @@ function resolveFiatCurrency(supportedCurrencies: unknown): string {
 }
 
 export default function InitiateExchangePage() {
-  const router = useRouter()
   const searchParams = useSearchParams()
-  const agentId = Number(searchParams.get("agent"))
+  const rawAgentId = searchParams.get("agent")
+  const agentId = rawAgentId ? Number(rawAgentId) : Number.NaN
+  const initialAmount = searchParams.get("amount") ?? "500"
 
+  return <CashOutRequestForm key={`${rawAgentId ?? "missing"}:${initialAmount}`} agentId={agentId} initialAmount={initialAmount} />
+}
+
+function CashOutRequestForm({ agentId, initialAmount }: { agentId: number; initialAmount: string }) {
+  const router = useRouter()
   const agent = useAgent(agentId, Number.isFinite(agentId))
   const createExchange = useCreateExchange()
+  const balances = useStellarBalances()
 
-  const [amount, setAmount] = useState("")
+  const [amount, setAmount] = useState(initialAmount)
 
   if (!Number.isFinite(agentId)) {
     return <ErrorBanner title="No agent selected" text="Choose an agent from Find Agents to start an exchange." />
@@ -48,17 +56,31 @@ export default function InitiateExchangePage() {
 
   const data = agent.data
   const fiatCurrency = resolveFiatCurrency(data.supported_currencies)
+  const mockCapacity = mockAgentDirectory.find((item) => item.name === data.name)?.cashOutCapacity
+  const cashOutCapacity = data.max_usdc_amount || (mockCapacity ? String(mockCapacity) : undefined)
+  const exchangeRate = 1_508
+  const agentFee = Number(data.fee_percentage)
+  const commissionPercentage = Number.isFinite(agentFee) && agentFee >= 0 ? agentFee : 1
   const numericAmount = Number(amount)
+  const commission = numericAmount * commissionPercentage / 100
+  const escrowFee = 0.05
+  const estimatedFiat = numericAmount * exchangeRate
   const isValidAmount =
     amount.length > 0 &&
     !Number.isNaN(numericAmount) &&
     numericAmount > 0 &&
-    (!data.min_usdc_amount || numericAmount >= Number(data.min_usdc_amount)) &&
-    (!data.max_usdc_amount || numericAmount <= Number(data.max_usdc_amount))
+    (!data.min_usdc_amount || numericAmount >= Number(data.min_usdc_amount))
+  const exceedsCapacity = Boolean(cashOutCapacity && numericAmount > Number(cashOutCapacity))
 
   function handleContinue() {
+    if (!isValidAmount) return
+    if (exceedsCapacity) {
+      router.push(`/app/exchanges/capacity?agent=${data.id}&amount=${numericAmount}`)
+      return
+    }
+
     createExchange.mutate(
-      { agent_id: data.id, usdc_amount: amount, fiat_currency: fiatCurrency },
+      { agent_id: data.id, transaction_type: "CASH_OUT", usdc_amount: amount, fiat_currency: fiatCurrency },
       {
         onSuccess: (exchange) => {
           router.push(`/app/exchanges/sign?id=${exchange.id}`)
@@ -69,34 +91,30 @@ export default function InitiateExchangePage() {
 
   return (
     <div>
-      <MobilePageHeader title="New Exchange" />
+      <MobilePageHeader title="Create cash-out request" />
 
       <Text size="sm" muted className="hidden md:block">
-        Home / <span className="text-foreground">New Exchange</span>
+        Agents / <span className="text-foreground">Create cash-out request</span>
       </Text>
 
-      <div className="mt-6 grid grid-cols-1 gap-8 pb-24 md:grid-cols-2 md:pb-0">
+      <h1 className="mt-4 hidden text-2xl font-semibold md:block">Create a cash-out request</h1>
+
+      <div className="mt-5 grid grid-cols-1 gap-8 pb-24 md:grid-cols-2 md:pb-0">
         <div className="flex flex-col gap-4">
-          <div className="flex items-center gap-3 rounded-2xl bg-zinc-100 p-4 md:bg-transparent md:p-0">
+          <div className="flex items-center gap-3 rounded-2xl bg-white p-4">
             <AvatarComp src={data.avatar_url || Appimages.agentAvatarPlaceholder} alt={data.name} size="small" />
             <div>
               <Text weight="semibold">{data.name}</Text>
-              <Text size="sm" muted>
-                {data.fee_percentage ? `Fee: ${data.fee_percentage}%` : "Fee: \u2014"}
+              <Text size="sm" className="text-violet-700">
+                Cash-out · Capacity {cashOutCapacity ?? "not listed"} USDC
               </Text>
             </div>
           </div>
 
-          <Text weight="semibold" className="mt-2">
-            Specify Exchange Amount
-          </Text>
-
           <AmountCard
-            label="You Send"
+            label="You send · Simulated USDC"
             rightInfo={
-              data.min_usdc_amount || data.max_usdc_amount
-                ? `Limits: ${data.min_usdc_amount ?? "0"} - ${data.max_usdc_amount ?? "\u221e"} USDC`
-                : ""
+              `Available wallet balance: ${balances.data?.usdc ?? (balances.isLoading ? "Loading..." : "Unavailable")} USDC`
             }
             value={amount}
             unit="USDC"
@@ -105,21 +123,22 @@ export default function InitiateExchangePage() {
           />
 
           <AmountCard
-            label={`You Receive (${fiatCurrency})`}
-            rightInfo="Final amount confirmed by agent"
-            value={amount || "0"}
+            label={`You receive · Simulated ${fiatCurrency}`}
+            rightInfo={`Estimated rate: ₦${exchangeRate.toLocaleString("en-NG")} / USDC`}
+            value={Math.round(estimatedFiat).toLocaleString("en-NG")}
             unit={fiatCurrency}
           />
+          <Text size="xs" muted>Preview uses a sample rate. The agent confirms the final amount when accepting your request.</Text>
         </div>
 
         <div className="flex flex-col gap-4">
-          <div>
-            <FeeRow label="Stellar Network Fee" value="Paid in XLM at signing" />
-            <FeeRow label="Soroban Escrow Fee" value="Deducted from USDC amount" />
-            <FeeRow label="Exchange Commission" value={data.fee_percentage ? `${data.fee_percentage}%` : "\u2014"} />
+          <div className="rounded-2xl bg-white p-5">
+            <FeeRow label="Rate" value={`₦${exchangeRate.toLocaleString("en-NG")} / USDC`} />
+            <FeeRow label="Commission" value={`${commission.toFixed(2)} USDC`} />
+            <FeeRow label="Escrow fee" value={`${escrowFee.toFixed(2)} USDC`} />
+            <FeeRow label="Total wallet debit" value={`${(numericAmount + commission + escrowFee).toFixed(2)} USDC`} />
+            <FeeRow label="Network fee" value="0.00001 XLM" />
           </div>
-
-          <QrHandshakeBanner />
 
           {createExchange.isError && (
             <ErrorBanner title="Couldn't start exchange" text={getErrorMessage(createExchange.error)} />
@@ -131,7 +150,7 @@ export default function InitiateExchangePage() {
             disabled={!isValidAmount || createExchange.isPending}
             onClick={handleContinue}
           >
-            {createExchange.isPending ? "Starting..." : "Continue"}
+            {createExchange.isPending ? "Creating request..." : "Review cash-out request"}
           </Button>
         </div>
       </div>
@@ -143,7 +162,7 @@ export default function InitiateExchangePage() {
           disabled={!isValidAmount || createExchange.isPending}
           onClick={handleContinue}
         >
-          {createExchange.isPending ? "Starting..." : "Continue"}
+          {createExchange.isPending ? "Creating request..." : "Review cash-out request"}
         </Button>
       </div>
     </div>

@@ -13,6 +13,9 @@ import {
   patchMyAgentProfile,
   updateAgent,
   updateMyAgentProfile,
+  getAgentLiquidity,
+  updateAgentLiquidity,
+  patchAgentLiquidity,
 } from "@/lib/api/endpoints/agents"
 import { queryKeys } from "@/lib/api/query-keys"
 import type {
@@ -20,6 +23,8 @@ import type {
   AgentProfileRequest,
   AgentReviewListParams,
   PatchedAgentProfileRequest,
+  AgentLiquidityUpdateRequest,
+  PatchedAgentLiquidityUpdateRequest,
 } from "@/lib/api/types"
 
 export function useAgents(params?: AgentListParams) {
@@ -122,6 +127,36 @@ export function usePatchMyAgentProfile() {
     mutationFn: (data: PatchedAgentProfileRequest) => patchMyAgentProfile(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.agents.me })
+    },
+  })
+}
+
+export function useAgentLiquidity(enabled = true) {
+  return useQuery({
+    queryKey: ["agents", "liquidity"],
+    queryFn: getAgentLiquidity,
+    enabled,
+  })
+}
+
+export function useUpdateAgentLiquidity() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (data: AgentLiquidityUpdateRequest) => updateAgentLiquidity(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["agents", "liquidity"] })
+      queryClient.invalidateQueries({ queryKey: ["agents"] })
+    },
+  })
+}
+
+export function usePatchAgentLiquidity() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (data: PatchedAgentLiquidityUpdateRequest) => patchAgentLiquidity(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["agents", "liquidity"] })
+      queryClient.invalidateQueries({ queryKey: ["agents"] })
     },
   })
 }

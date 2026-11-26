@@ -11,6 +11,11 @@ import {
   notifyFunded,
   notifyReleased,
   reviewExchange,
+  acceptExchange,
+  verifyExchange,
+  resolveDispute,
+  listDisputes,
+  getDispute,
 } from "@/lib/api/endpoints/exchanges"
 import { queryKeys } from "@/lib/api/query-keys"
 import type {
@@ -22,6 +27,7 @@ import type {
   NotifyFundedRequest,
   NotifyReleasedRequest,
   ReviewCreateRequest,
+  ResolveDisputeRequest,
 } from "@/lib/api/types"
 
 export function useExchanges(params?: ExchangeListParams) {
@@ -110,5 +116,44 @@ export function useReviewExchange(id: number) {
   return useMutation({
     mutationFn: (data: ReviewCreateRequest) => reviewExchange(id, data),
     onSuccess: () => invalidateExchange(id)(queryClient),
+  })
+}
+
+export function useAcceptExchange(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => acceptExchange(id),
+    onSuccess: () => invalidateExchange(id)(queryClient),
+  })
+}
+
+export function useVerifyExchange(id: number) {
+  return useQuery({
+    queryKey: ["exchanges", id, "verify"],
+    queryFn: () => verifyExchange(id),
+    enabled: Number.isFinite(id),
+  })
+}
+
+export function useResolveDispute(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (data: ResolveDisputeRequest) => resolveDispute(id, data),
+    onSuccess: () => invalidateExchange(id)(queryClient),
+  })
+}
+
+export function useDisputes() {
+  return useQuery({
+    queryKey: ["disputes"],
+    queryFn: listDisputes,
+  })
+}
+
+export function useDispute(id: number, enabled = true) {
+  return useQuery({
+    queryKey: ["disputes", id],
+    queryFn: () => getDispute(id),
+    enabled,
   })
 }

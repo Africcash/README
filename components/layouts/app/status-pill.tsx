@@ -2,6 +2,7 @@ import { Text } from "@/components/ui/text"
 
 const statusStyles: Record<string, { label: string; bg: string; fg: string }> = {
   INITIATED: { label: "Initiated", bg: "#EBEAEB", fg: "#52525B" },
+  ACCEPTED: { label: "Accepted", bg: "#F0EDFF", fg: "#7657FF" },
   FUNDED: { label: "Funded", bg: "#E6F3FF", fg: "#7657FF" },
   CASH_PENDING: { label: "Cash Pending", bg: "#FEF0E6", fg: "#B45309" },
   CASH_CONFIRMED: { label: "Cash Confirmed", bg: "#FEF0E6", fg: "#B45309" },

@@ -10,6 +10,8 @@ import type {
   NotifyReleasedRequest,
   ReviewCreateRequest,
   AgentReview,
+  ResolveDisputeRequest,
+  Dispute,
 } from "@/lib/api/types"
 
 export function listExchanges(params?: ExchangeListParams) {
@@ -62,4 +64,24 @@ export function reviewExchange(id: number, data: ReviewCreateRequest) {
   return apiClient
     .post<AgentReview>(`/exchanges/${id}/review/`, data)
     .then((res) => res.data)
+}
+
+export function acceptExchange(id: number) {
+  return apiClient.post<Exchange>(`/exchanges/${id}/accept/`).then((res) => res.data)
+}
+
+export function verifyExchange(id: number) {
+  return apiClient.get<Exchange>(`/exchanges/${id}/verify/`).then((res) => res.data)
+}
+
+export function resolveDispute(id: number, data: ResolveDisputeRequest) {
+  return apiClient.post<Exchange>(`/exchanges/${id}/resolve-dispute/`, data).then((res) => res.data)
+}
+
+export function listDisputes() {
+  return apiClient.get<Dispute[]>("/disputes/").then((res) => res.data)
+}
+
+export function getDispute(id: number) {
+  return apiClient.get<Dispute>(`/disputes/${id}/`).then((res) => res.data)
 }

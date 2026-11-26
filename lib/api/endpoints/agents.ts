@@ -6,6 +6,9 @@ import type {
   AgentReview,
   AgentListParams,
   AgentReviewListParams,
+  AgentLiquidityResponse,
+  AgentLiquidityUpdateRequest,
+  PatchedAgentLiquidityUpdateRequest,
 } from "@/lib/api/types"
 
 export function listAgents(params?: AgentListParams) {
@@ -64,4 +67,16 @@ export function patchMyAgentProfile(data: PatchedAgentProfileRequest) {
 
 export function getAgentStats() {
   return apiClient.get<AgentProfile>("/agents/stats/").then((res) => res.data)
+}
+
+export function getAgentLiquidity() {
+  return apiClient.get<AgentLiquidityResponse>("/agents/liquidity/").then((res) => res.data)
+}
+
+export function updateAgentLiquidity(data: AgentLiquidityUpdateRequest) {
+  return apiClient.post<AgentLiquidityResponse>("/agents/liquidity/", data).then((res) => res.data)
+}
+
+export function patchAgentLiquidity(data: PatchedAgentLiquidityUpdateRequest) {
+  return apiClient.patch<AgentLiquidityResponse>("/agents/liquidity/", data).then((res) => res.data)
 }

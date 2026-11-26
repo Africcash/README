@@ -14,6 +14,7 @@ import { AppColors } from "@/components/reuseables/app_colors"
 import { Button } from "@/components/ui/button"
 import { Text } from "@/components/ui/text"
 import { useAgent, useAgentReviews } from "@/lib/api/hooks/use-agents"
+import { mockAgentDirectory } from "@/lib/mock-agent-data"
 
 export default function AgentPage() {
     const params = useParams<{ id: string }>()
@@ -31,6 +32,12 @@ export default function AgentPage() {
     }
 
     const data = agent.data
+    const mockCapacity = mockAgentDirectory.find((item) => item.name === data.name)
+    const liveCashOutCapacity = data.effective_max_usdc_amount || data.available_liquidity_usdc
+    const cashOutCapacity = liveCashOutCapacity ?? mockCapacity?.cashOutCapacity
+    const cashInCapacity = mockCapacity?.cashInCapacity
+    const supportedTypes = data.supported_transaction_types?.join(" · ") || "Cash-in and cash-out"
+    const isAvailable = data.is_available !== false
 
     return (
         <div>
@@ -39,6 +46,16 @@ export default function AgentPage() {
                 <MobilePageHeader title="Agent Profile" />
 
                 <AgentProfileDetailsBanner agent={data} />
+
+                <div className={`rounded-xl px-4 py-3 text-sm ${isAvailable ? "bg-lime-50 text-lime-800" : "bg-amber-50 text-amber-800"}`}>
+                    {isAvailable ? "Available now" : "Currently unavailable"} · {supportedTypes} supported
+                </div>
+                <InfoSplitCard
+                    leftLabel="Cash-out capacity"
+                    leftValue={cashOutCapacity ? `${cashOutCapacity} USDC` : "Not listed"}
+                    rightLabel="Cash-in capacity"
+                    rightValue={cashInCapacity ? `${cashInCapacity} USDC` : "Not listed"}
+                />
 
                 <Text weight="semibold">Recent Info</Text>
                 <InfoSplitCard
@@ -86,16 +103,27 @@ export default function AgentPage() {
             </div>
 
             <div className="fixed inset-x-0 bottom-0 border-t border-border bg-white p-4 md:hidden">
-                <Button
-                    size="lg"
-                    className="w-full rounded-full"
-                    render={<Link href={`/app/exchanges/new?agent=${data.id}`}>Proceed with Agent</Link>}
-                />
+                <div className="grid grid-cols-2 gap-3">
+                    <Button size="lg" className="rounded-full px-3" render={<Link href={`/app/exchanges/new?agent=${data.id}`}>Cash out</Link>} />
+                    <Button size="lg" variant="outline" className="rounded-full px-3" render={<Link href={`/app/exchanges/cash-in?agent=${data.id}`}>Cash in</Link>} />
+                </div>
             </div>
 
             {/* Desktop layout */}
             <div className="hidden md:block">
             <AgentProfileDetailsBanner agent={data} />
+
+            <div className="mt-4 space-y-4">
+                <div className={`rounded-xl px-4 py-3 text-sm ${isAvailable ? "bg-lime-50 text-lime-800" : "bg-amber-50 text-amber-800"}`}>
+                    {isAvailable ? "Available now" : "Currently unavailable"} · {supportedTypes} supported
+                </div>
+                <InfoSplitCard
+                    leftLabel="Cash-out capacity"
+                    leftValue={cashOutCapacity ? `${cashOutCapacity} USDC` : "Not listed"}
+                    rightLabel="Cash-in capacity"
+                    rightValue={cashInCapacity ? `${cashInCapacity} USDC` : "Not listed"}
+                />
+            </div>
 
             <div className="mt-8 grid grid-cols-1 gap-8 md:grid-cols-2">
                 <div className="flex flex-col gap-4">
@@ -127,11 +155,10 @@ export default function AgentPage() {
                         />
                     </div>
 
-                    <Button
-                        size="lg"
-                        className="w-fit rounded-full"
-                        render={<Link href={`/app/exchanges/new?agent=${data.id}`}>Proceed with Agent</Link>}
-                    />
+                    <div className="flex flex-wrap gap-3">
+                        <Button size="lg" className="rounded-full" render={<Link href={`/app/exchanges/new?agent=${data.id}`}>Create cash-out request</Link>} />
+                        <Button size="lg" variant="outline" className="rounded-full" render={<Link href={`/app/exchanges/cash-in?agent=${data.id}`}>Create cash-in request</Link>} />
+                    </div>
                 </div>
 
                 <div className="flex flex-col gap-4">
